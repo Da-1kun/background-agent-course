@@ -108,3 +108,7 @@ curl -fsS "$API/runs/$APPROVAL/artifacts/test.log"
 ```
 
 実演後、各 runId に対応するコンテナがなく、検証用 Workspace が空であることを確認した。再現時もコンテナ名と `Workspace remains` が出ないことを確認し、起動した API、Worker、Temporal Server の順に停止する。途中中断時は [README のキャンセル手順](../../README.md#54-キャンセルとタイムアウト)を参照する。再現用の DB と成果物はローカルに残る。
+
+## 成果物の見方
+
+`patch.diff` で修正差分を、`test.log` で独立テストの実行結果を確認できる。
