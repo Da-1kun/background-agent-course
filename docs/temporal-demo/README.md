@@ -12,11 +12,15 @@
 
 ### 1. Agent 失敗
 
+リクエストの受付後に非同期処理が失敗した場合、その結果を API で確認できることを検証する。
+
 `agent_failed` を指定した Run では、`executeAgent` が終了コード 1 を返し、Workflow は `FAILED` になった。検証テストはスキップされ、失敗時の成果物は HTTP で取得できた。
 
 ![Temporal UI の FAILED 表示と executeAgent の終了コード1](01-agent-failed.png)
 
 ### 2. Timer 発火と Worker 再起動
+
+Worker の停止中も、設定した時間が経過すると Temporal サーバーが Timer の発火を履歴に記録し、Worker は再起動後にその履歴に基づいて処理を続行できることを検証する。
 
 `Timer Started`（イベント11）は **02:56:51.15**、Worker の停止確認は **02:56:51.820**、`Timer Fired`（イベント12）は **02:57:03.15**。発火後、Worker 再起動前には `executeAgent` のスケジュールが履歴にないことを確認した。Worker の再起動を **02:57:03.988** に確認し、`executeAgent` が **02:57:04.02** にスケジュールされた（イベント16）。時刻はすべて JST。
 
@@ -25,6 +29,8 @@
 ![Temporal UI の Timer Started 11、Timer Fired 12、executeAgent 16と完了状態](02-timer-replay.png)
 
 ### 3. 承認
+
+人の判断を待つ状態を保持し、人が承認を送ると承認シグナルを受けて処理を続行できることを検証する。Timer のケースでは時間の経過が、承認のケースでは人の操作が待機を終えるきっかけになる。
 
 API が `awaiting_approval` を返してから Worker を停止すると、詳細照会は `stateAvailable: false` になった。Worker 再起動後に `awaiting_approval` を再確認し、承認 API が HTTP 202 を返した後、GET で `completed` を確認した。履歴ではイベント30に `approval` Signal と入力 `"approved"`、イベント35に Workflow 完了が記録された。
 
