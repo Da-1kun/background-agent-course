@@ -916,6 +916,17 @@ flowchart TD
 
 AgentCore は汎用の Docker API そのものではない。Workspace Provider の契約、実行方式、成果物の回収方法を再設計する場合がある。
 
+### マネージド Sandbox に移した場合の処理順
+
+| 順序 | 現在のローカル処理 | 移行後のイメージ |
+| --- | --- | --- |
+| 1. 作業領域を用意 | [`workspace/provider.ts`](agent/src/workspace/provider.ts) と [`workspace/recover.ts`](agent/src/workspace/recover.ts) が作成・削除・残存リソースの回収を扱う。 | Sandbox API で作成・削除する。Run ID と各 Sandbox ID の対応を永続化し、中断や異常終了で残った Sandbox も照合して回収する。 |
+| 2. 修正と独立検証 | [`runner/codex.ts`](agent/src/runner/codex.ts) はローカルプロセスを起動し、[`runner/docker.ts`](agent/src/runner/docker.ts) はコンテナを実行する。[`verify.ts`](agent/src/verify.ts) がテストを起動するか、実行を委譲する。 | 修正用 Sandbox で Codex を実行する。別の独立検証用 Sandbox に同じベースと修正差分を渡し、運用者が管理するテストをコマンドとして実行する。 |
+| 3. 成果物を保存して片付ける | Worker と API が同じホスト上の成果物パスを使う。 | 差分とテスト結果を Sandbox から明示的に転送し、Run ID に紐づけて永続ストレージに保存する。保存を確認したら、修正用と独立検証用の Sandbox を削除できる。 |
+| 4. 承認後に公開 | Temporal Workflow が承認待ちを管理する。 | テスト成功時は Sandbox の削除後も Temporal が承認待ちを保持する。承認後、GitHub 連携を担う Activity が保存済みの差分を使って作業ブランチを push し、Draft PR を作成する。 |
+
+最後の GitHub 公開は [Issue デモの検証記録](docs/issue-to-draft-pr/README.md) にある公開手順に対応する。デモ側の `agent/src/issue/activities.ts` が公開処理を呼び出し、`agent/src/issue/github.ts` が Git と GitHub API を扱う。これらは `main` に含まれていない。
+
 ### 比較観点
 
 | 観点 | 確認内容 |
