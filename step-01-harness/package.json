@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "test": "tsx --test tests/runner.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [],
