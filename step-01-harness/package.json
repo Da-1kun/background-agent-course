@@ -5,7 +5,8 @@
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "dev:api": "tsx src/api.ts"
+    "dev:api": "tsx src/api.ts",
+    "dev:worker": "tsx src/worker.ts"
   },
   "keywords": [],
   "type": "commonjs",
@@ -16,6 +17,10 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
     "hono": "^5.0.8"
   }
 }

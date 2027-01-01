@@ -2,7 +2,7 @@ export type RunStatus = "queued" | "provisioning" | "running" | "verifying" | "c
 
 export type Run = {
   id: string;
-  prompt: string;
+  prompt?: string;
   status: RunStatus;
   createdAt: string;
   updatedAt: string;

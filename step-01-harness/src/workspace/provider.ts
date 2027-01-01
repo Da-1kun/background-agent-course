@@ -34,6 +34,7 @@ export class WorkspaceProvider {
   constructor(
     readonly root = resolve(__dirname, "../../workspaces"),
     readonly artifactsRoot = resolve(__dirname, "../../artifacts"),
+    private readonly ownership: "process" | "durable" = "process",
   ) {}
 
   async create(id: string, signal: AbortSignal): Promise<Workspace> {
@@ -80,11 +81,15 @@ export class WorkspaceProvider {
     return { artifactId: workspace.id, patchPath: await this.writeArtifact(workspace.id, "patch.diff", diff) };
   }
 
-  async writeArtifact(id: string, name: "patch.diff" | "summary.json", content: string) {
+  artifactPath(id: string, name: "patch.diff" | "summary.json" | "agent.jsonl" | "test.log") {
     assertRunId(id);
+    return join(this.artifactsRoot, id, name);
+  }
+
+  async writeArtifact(id: string, name: "patch.diff" | "summary.json" | "test.log", content: string) {
+    const path = this.artifactPath(id, name);
     const directory = join(this.artifactsRoot, id);
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    const path = join(directory, name);
     await writeFile(path, content, { flag: "wx", mode: 0o600 });
     return path;
   }
@@ -109,7 +114,7 @@ export class WorkspaceProvider {
       throw error;
     }
     const owner: Owner = JSON.parse(await readFile(join(directory, "owner.json"), "utf8"));
-    if (owner.pid !== process.pid || typeof owner.initialCommit !== "string" ||
+    if ((this.ownership === "process" && owner.pid !== process.pid) || typeof owner.initialCommit !== "string" ||
         !/^[a-f\d]{40,64}$/.test(owner.initialCommit)) {
       throw new Error("Workspace belongs to a different process or is incomplete");
     }

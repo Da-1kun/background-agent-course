@@ -116,7 +116,7 @@ export class RunQueue {
 
   private async runFixture({ run, artifacts }: Entry, cwd: string, signal: AbortSignal) {
     signal.throwIfAborted();
-    const input = { runId: run.id, cwd, prompt: run.prompt };
+    const input = { runId: run.id, cwd, prompt: run.prompt ?? "" };
     const docker = this.sandbox?.docker;
     const result = await this.runner.run(input, { signal });
     artifacts.set(docker ? "agent.jsonl" : "agent.stdout.jsonl", result.logPath);

@@ -717,10 +717,12 @@ temporal server start-dev --db-filename .local/temporal.db
 npm run dev:worker
 
 # 3. API
-npm run dev:api
+RUNNER_MODE=temporal npm run dev:api
 ```
 
-Step 2 と同じ curl でリクエストを送信する。
+Worker は Step 3 でビルドした `background-agent-lab:local` と Docker Engine を使う。Temporal CLI をプロジェクトの `.local/bin/temporal` に置いた場合はサーバー起動コマンドにそのパスを使う。ポートを変える場合は API と Worker の両方に同じ `TEMPORAL_ADDRESS` を設定する。
+
+Step 2 と同じ curl でリクエストを送信する。独立したポートと SQLite DB で、API・Server の再起動と Worker 停止中の受付を確認するには `RUN_TEMPORAL_SMOKE=1 npm test` を使う。
 
 Web UI で Workflow の開始、Activity のスケジュールと完了、実行結果、履歴を確認する。
 
