@@ -58,7 +58,7 @@ API は修正依頼を受け付けて runId を返す。Worker はタスク専�
 
 ## 学習の進め方
 
-すべてのステップで `step-01-harness/` の Node.js プロジェクトを使う。ステップが完成するたびにコミットし、次のステップでは同じファイルを拡張する。各ステップの変更は、その前後のコミットを比較して確認できる。
+すべてのステップで `agent/` の Node.js プロジェクトを使う。ステップが完成するたびにコミットし、次のステップでは同じファイルを拡張する。各ステップの変更は、その前後のコミットを比較して確認できる。
 
 | Step | 実装内容 | 目安 |
 | --- | --- | --- |
@@ -117,8 +117,8 @@ dist/
 以降のステップで使う Node.js プロジェクトを初期化する。
 
 ```bash
-mkdir step-01-harness
-cd step-01-harness
+mkdir agent
+cd agent
 npm init -y
 npm install -D typescript tsx @types/node
 npx tsc --init
@@ -136,7 +136,7 @@ TypeScript は Node.js 向けに設定する。package.json の scripts に以�
 
 Hono は Step 2、Temporal SDK は Step 4 で追加する。依存関係はプロジェクトの lockfile で固定する。
 
-以降のファイルパスやコマンドは、特に記載がなければ `step-01-harness/` を基準とする。
+以降のファイルパスやコマンドは、特に記載がなければ `agent/` を基準とする。
 
 ### 修正対象の小さなアプリ
 
@@ -178,7 +178,7 @@ node --test fixtures/buggy-app/calculate.test.mjs
 background-agent-course/
 ├── README.md
 ├── .gitignore
-└── step-01-harness/
+└── agent/
     ├── package.json
     ├── package-lock.json
     ├── tsconfig.json
@@ -200,19 +200,19 @@ background-agent-course/
 
 ### 次のステップへの進み方
 
-完成したステップの変更をリポジトリのルートでコミットし、`step-01-harness/` で次のステップを続ける。ソースや Fixture の履歴は各コミットに残る。秘密情報は Git で追跡しない。
+完成したステップの変更をリポジトリのルートでコミットし、`agent/` で次のステップを続ける。ソースや Fixture の履歴は各コミットに残る。秘密情報は Git で追跡しない。
 
 以下は Step 1 から Step 2 への移行例。リポジトリ直下で実行する。
 
 ```bash
-git add README.md .gitignore step-01-harness
+git add README.md .gitignore agent
 git commit -m "Complete step 01: harness"
-git log --oneline -- step-01-harness
-git show HEAD -- step-01-harness
-cd step-01-harness
+git log --follow --oneline -- agent/package.json
+git show HEAD -- agent
+cd agent
 ```
 
-ステップ間の変更をまとめて見る場合は、`git diff <前のステップのコミット> <次のステップのコミット> -- step-01-harness` を実行する。
+ステップ間の変更をまとめて見る場合は、`git diff --find-renames <前のステップのコミット> <次のステップのコミット>` を実行する。
 
 過去のステップの API を同時に起動する場合はポートを分ける。Step 4 以降の Temporal Server を同時に起動する場合もポートと DB ファイルを分けるか、共通の Server に接続して Task Queue 名をステップごとに分ける。
 
@@ -308,7 +308,7 @@ const child = spawn(
 
 **学ぶこと** — Agent を非同期の API として扱う。
 
-作業ディレクトリは引き続き `step-01-harness/`。Step 1 をコミットした後、以下を追加する。
+作業ディレクトリは引き続き `agent/`。Step 1 をコミットした後、以下を追加する。
 
 ```bash
 npm install hono @hono/node-server
@@ -707,7 +707,7 @@ GET /runs/:id では Workflow Handle の describe() で Temporal の実行状態
 
 ### 4.7 実行確認
 
-ターミナルを分け、それぞれ `step-01-harness/` をカレントディレクトリとして起動する。
+ターミナルを分け、それぞれ `agent/` をカレントディレクトリとして起動する。
 
 ```bash
 # 1. Temporal Server
@@ -928,7 +928,7 @@ AgentCore は汎用の Docker API そのものではない。Workspace Provider 
 
 ## 最終デモ
 
-`step-01-harness/` で実行する。
+`agent/` で実行する。
 
 Step 4 の手順で Temporal Server、Worker、API を起動する。下の例は順に意図的な失敗、Worker 停止中に Timer が経過する実行、承認待ちの実行を作成する。
 
