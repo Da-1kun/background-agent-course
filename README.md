@@ -935,7 +935,8 @@ AgentCore は汎用の Docker API そのものではない。Workspace Provider 
 
 `agent/` で実行する。
 
-[実行結果と Temporal UI のスクリーンショット](docs/temporal-demo/README.md)
+- [Temporal 最終デモの実行結果とスクリーンショット](docs/temporal-demo/README.md)
+- [実 Codex で GitHub Issue から Draft PR を作成した記録](docs/issue-to-draft-pr/README.md)
 
 Step 4 の手順で Temporal Server、Worker、API を起動する。下の例は順に意図的な失敗、Worker 停止中に Timer が経過する実行、承認待ちの実行を作成する。
 
