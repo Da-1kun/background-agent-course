@@ -45,7 +45,7 @@ API は修正依頼を受け付けて runId を返す。Worker はタスク専�
 
 | 技術 | 用途 |
 | --- | --- |
-| Node.js 22/24 LTS、TypeScript | API と Worker（Temporal SDK が対応する LTS を使用） |
+| Node.js 24 LTS、TypeScript | API と Temporal Worker |
 | Hono + @hono/node-server | HTTP API |
 | Codex CLI | 既存 Harness の非対話実行 |
 | Docker | タスクごとの実行環境 |
@@ -78,7 +78,7 @@ API は修正依頼を受け付けて runId を返す。Worker はタスク専�
 
 ### 前提
 
-- macOS / Linux、Git、Node.js LTS、npm
+- macOS / Linux、Git、Node.js 24.24.0 以降の 24 系、npm
 - Docker Desktop など Docker Engine が利用できる環境
 - Codex CLI（認証済み。実モデルを使用する場合のみ）
 - Temporal CLI（Step 4 以降）
@@ -92,6 +92,8 @@ codex --version
 # Step 4 以降
 temporal --version
 ```
+
+ホストの Node.js は `agent/.node-version` に記載の 24.24.0 を使用する。Node.js 26 は Active LTS だが、このプロジェクトが固定する Temporal TypeScript SDK 1.28.0 の公式対応は 24 系まで。Node.js の型定義も 24 系を使用する。[Node.js リリーススケジュール](https://github.com/nodejs/Release/blob/main/schedule.json) · [Temporal SDK 1.28.0 の要件](https://github.com/temporalio/sdk-typescript/blob/v1.28.0/README.md#requirements)
 
 新規の学習用リポジトリで開始する。既存の langchain-course / langgraph-course は変更不要。
 
@@ -464,16 +466,19 @@ export interface WorkspaceProvider {
 `sandbox/Dockerfile`
 
 ```dockerfile
-FROM node:22-bookworm-slim
+FROM node:24.24.0-bookworm-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/*
+COPY fake-runner.mjs /opt/agent/fake-runner.mjs
 WORKDIR /workspace
 ```
 
 ```bash
 docker build -t background-agent-lab:local -f sandbox/Dockerfile sandbox
 ```
+
+コンテナでは FakeRunner と Fixture の独立テストを実行する。ホストの Temporal Worker と同じ Node.js 24.24.0 を Docker 公式イメージで指定する。[Node Docker 公式イメージ](https://hub.docker.com/_/node)
 
 Worker から Docker を起動する例。事前に作成した Workspace の絶対パスを `WORKSPACE` に、runId を `RUN_ID` に設定する。
 
