@@ -9,6 +9,7 @@ import { DockerFakeRunner, DockerSandbox } from "./runner/docker";
 import { FakeRunner } from "./runner/fake";
 import { TemporalBackend } from "./temporal/backend";
 import { address, namespace } from "./temporal/config";
+import { isRunOptions } from "./temporal/protocol";
 import { WorkspaceProvider } from "./workspace/provider";
 
 const maxBodyBytes = 16 * 1024;
@@ -17,10 +18,11 @@ const maxArtifactBytes = 1024 * 1024;
 
 export function createApp(queue: RunQueue | TemporalBackend = new RunQueue(new FakeRunner())) {
   const app = new Hono();
-  app.post("/runs", bodyLimit({
+  const boundedBody = bodyLimit({
     maxSize: maxBodyBytes,
     onError: (c) => c.json({ error: "body_too_large" }, 413),
-  }), async (c) => {
+  });
+  app.post("/runs", boundedBody, async (c) => {
     if (c.req.header("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
       return c.json({ error: "expected_json" }, 415);
     }
@@ -32,16 +34,43 @@ export function createApp(queue: RunQueue | TemporalBackend = new RunQueue(new F
     }
 
     if (!body || typeof body !== "object" || !("prompt" in body) ||
-        Object.keys(body).length !== 1 || typeof body.prompt !== "string" || !body.prompt.trim()) {
+        Object.keys(body).some((key) => key !== "prompt" && (key !== "options" || !(queue instanceof TemporalBackend))) ||
+        typeof body.prompt !== "string" || !body.prompt.trim()) {
       return c.json({ error: "expected_prompt_only" }, 400);
     }
     if (Buffer.byteLength(body.prompt) > maxPromptBytes) {
       return c.json({ error: "prompt_too_large" }, 413);
     }
 
-    const accepted = await queue.enqueue(body.prompt);
+    const options = "options" in body ? body.options : undefined;
+    if (options !== undefined && !isRunOptions(options)) return c.json({ error: "invalid_run_options" }, 400);
+    const accepted = queue instanceof TemporalBackend
+      ? await queue.enqueue(body.prompt, options)
+      : await queue.enqueue(body.prompt);
     return accepted ? c.json(accepted, 202) : c.json({ error: "queue_full" }, 503);
   });
+
+  if (queue instanceof TemporalBackend) {
+    app.post("/runs/:id/approve", boundedBody, async (c) => {
+      const body: unknown = await c.req.json().catch(() => undefined);
+      if (!body || typeof body !== "object" || !("decision" in body) || Object.keys(body).length !== 1 ||
+          (body.decision !== "approved" && body.decision !== "rejected")) {
+        return c.json({ error: "invalid_approval_decision" }, 400);
+      }
+      const status = await queue.approve(c.req.param("id"), body.decision);
+      if (status === 404) return c.json({ error: "run_not_found" }, status);
+      if (status === 503) return c.json({ error: "worker_state_unavailable" }, status);
+      if (status === 409) return c.json({ error: "run_not_awaiting_approval" }, status);
+      return c.json({ status: "accepted" }, status);
+    });
+
+    app.post("/runs/:id/cancel", async (c) => {
+      const status = await queue.cancel(c.req.param("id"));
+      if (status === 404) return c.json({ error: "run_not_found" }, status);
+      if (status === 409) return c.json({ error: "run_already_closed" }, status);
+      return c.json({ status: "accepted" }, status);
+    });
+  }
 
   app.get("/runs/:id", async (c) => {
     const run = await queue.get(c.req.param("id"));

@@ -67,7 +67,7 @@ export class DockerSandbox {
     return result;
   }
 
-  async removeAbandoned(runId: string) {
+  async removeAbandoned(runId: string, beforeRemove?: (container: string) => Promise<void>) {
     assertRunId(runId);
     const matches = await this.call([
       "ps", "--all", "--quiet", "--no-trunc", "--filter", `label=${label}=${runId}`,
@@ -75,11 +75,20 @@ export class DockerSandbox {
     if (matches.status !== "succeeded") throw new Error("Could not list Docker containers");
     for (const container of matches.stdout.trim().split(/\s+/).filter(Boolean)) {
       if (!/^[a-f\d]{64}$/.test(container)) throw new Error("Invalid container ID from Docker");
-      const removed = await this.call(["rm", "--force", container], 5_000);
-      if (removed.status !== "succeeded" && !/No such container/i.test(removed.stderr)) {
-        throw new Error("Could not remove abandoned container");
+      try {
+        await beforeRemove?.(container);
+      } finally {
+        const removed = await this.call(["rm", "--force", container], 5_000);
+        if (removed.status !== "succeeded" && !/No such container/i.test(removed.stderr)) {
+          throw new Error("Could not remove abandoned container");
+        }
       }
     }
+  }
+
+  async logs(container: string) {
+    if (!/^[a-f\d]{64}$/.test(container)) throw new Error("Invalid container ID from Docker");
+    return this.call(["logs", container], 3_000);
   }
 
   private async call(args: string[], timeout: number, signal?: AbortSignal): Promise<ProcessResult> {
@@ -110,7 +119,7 @@ export class DockerSandbox {
 export class DockerFakeRunner implements AgentRunner {
   constructor(
     private readonly sandbox: DockerSandbox,
-    private readonly options: { delayMs?: number; outcome?: "success" | "failure"; logDir?: string } = {},
+    private readonly options: { delayMs?: number; outcome?: "success" | "failure" | "unchanged"; logDir?: string } = {},
   ) {}
 
   async run(input: RunInput, { signal }: { signal?: AbortSignal } = {}): Promise<RunnerResult> {

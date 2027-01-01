@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Run } from "../domain";
@@ -73,12 +73,15 @@ export class WorkspaceProvider {
     }
   }
 
-  async collect(workspace: Workspace): Promise<{ artifactId: string; patchPath: string }> {
+  async collect(workspace: Workspace, stagingDirectory?: string): Promise<{ artifactId: string; patchPath: string }> {
     const signal = AbortSignal.timeout(5_000);
     await git(workspace.path, signal, "add", "--intent-to-add", "--", ".");
     const diff = await git(workspace.path, signal, "diff", "--binary", "--no-ext-diff",
       "--no-textconv", workspace.initialCommit, "--");
-    return { artifactId: workspace.id, patchPath: await this.writeArtifact(workspace.id, "patch.diff", diff) };
+    const patchPath = stagingDirectory ? join(stagingDirectory, "patch.diff")
+      : await this.writeArtifact(workspace.id, "patch.diff", diff);
+    if (stagingDirectory) await writeFile(patchPath, diff, { flag: "wx", mode: 0o600 });
+    return { artifactId: workspace.id, patchPath };
   }
 
   artifactPath(id: string, name: "patch.diff" | "summary.json" | "agent.jsonl" | "test.log") {
@@ -94,15 +97,34 @@ export class WorkspaceProvider {
     return path;
   }
 
-  async summarize(run: Run, workspace: Workspace) {
-    return this.writeArtifact(run.id, "summary.json",
-      JSON.stringify({ ...run, prompt: undefined, initialCommit: workspace.initialCommit }, null, 2) + "\n");
+  async summarize(run: Run, workspace: Workspace, stagingDirectory?: string) {
+    const summary = JSON.stringify({ ...run, prompt: undefined, initialCommit: workspace.initialCommit }, null, 2) + "\n";
+    if (!stagingDirectory) return this.writeArtifact(run.id, "summary.json", summary);
+    const path = join(stagingDirectory, "summary.json");
+    await writeFile(path, summary, { flag: "wx", mode: 0o600 });
+    return path;
   }
 
   async destroy(id: string) {
     assertRunId(id);
     if (!await this.readReady(id)) return;
     await rm(join(this.root, id), { recursive: true, force: true });
+  }
+
+  async removeStaging(id: string) {
+    assertRunId(id);
+    let names: string[];
+    try {
+      names = await readdir(this.root);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      throw error;
+    }
+    for (const name of names) {
+      if (name.startsWith(`.provision-${id}-`)) {
+        await rm(join(this.root, name), { recursive: true, force: true });
+      }
+    }
   }
 
   private async readReady(id: string): Promise<Workspace | undefined> {

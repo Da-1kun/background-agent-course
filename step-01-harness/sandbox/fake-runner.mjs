@@ -15,7 +15,7 @@ try {
   const file = "/workspace/calculate.mjs";
   const source = await readFile(file, "utf8");
   if (!source.includes("return a - b;")) throw new Error("Expected an unmodified Fixture");
-  await writeFile(file, source.replace("return a - b;", "return a + b;"));
+  if (outcome !== "unchanged") await writeFile(file, source.replace("return a - b;", "return a + b;"));
   console.log(JSON.stringify({ type: "turn.completed" }));
 } catch (error) {
   console.error(error.message);

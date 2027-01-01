@@ -1,14 +1,16 @@
 import { Client, Connection } from "@temporalio/client";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { access, mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import type { Run } from "../src/domain";
 
 const local = resolve(__dirname, "../.local");
+const exec = promisify(execFile);
 
 async function freePort(): Promise<number> {
   const server = createServer();
@@ -63,6 +65,7 @@ export async function withTemporalLab<T>(use: (lab: {
   startApi(): Promise<Managed>;
   startWorker(overrides?: NodeJS.ProcessEnv): Promise<Managed>;
   connect(): Promise<Client>;
+  reclaim(id: string, ttlMs: number): Promise<unknown>;
   submit(prompt: string, options?: Record<string, unknown>): Promise<string>;
   get(id: string): Promise<Run>;
 }) => Promise<T>): Promise<T> {
@@ -128,10 +131,13 @@ export async function withTemporalLab<T>(use: (lab: {
         return ready(processHandle, async () => /state: 'RUNNING'|state: "RUNNING"/.test(processHandle.output()));
       },
       connect,
+      reclaim: (id, ttlMs) => exec(process.execPath, ["--import", "tsx", "src/temporal/gc.ts", id], {
+        env: { ...env, TEMPORAL_GC_TTL_MS: String(ttlMs) }, timeout: 15_000,
+      }),
       submit: async (prompt, options) => {
         const response = await fetch(base + "/runs", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ prompt, ...options }), signal: AbortSignal.timeout(10_000),
+          body: JSON.stringify({ prompt, options }), signal: AbortSignal.timeout(10_000),
         });
         assert.equal(response.status, 202, await response.clone().text());
         return ((await response.json()) as { runId: string }).runId;
@@ -143,7 +149,7 @@ export async function withTemporalLab<T>(use: (lab: {
       },
     });
   } finally {
-    await Promise.all(connections.map((connection) => connection.close()));
+    await Promise.allSettled(connections.map((connection) => connection.close()));
     for (const process of processes.reverse()) await stop(process);
   }
 }

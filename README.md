@@ -851,6 +851,10 @@ curl -i -X POST "http://127.0.0.1:3000/runs/${RUN_ID}/approve" \
 - 非キャンセル可能な Cleanup Scope と TTL 回収を組み合わせる。
 - Workflow のキャンセル要求と実行環境の停止完了は区別する。
 
+キャンセルは `POST /runs/:id/cancel` で要求し、終了は `GET /runs/:id` で確認する。Worker 停止中に Query で詳細状態を取得できないときは、GET に `stateAvailable: false` が含まれる。
+
+強制 terminate で残ったリソースは、`npx tsx src/temporal/gc.ts <runId>` で回収する。API と Worker と同じ `TEMPORAL_ADDRESS` と保存先（設定時は `TEMPORAL_DATA_DIR`）を使う。このコマンドは終了から1時間経過した Workflow にだけ作用する。検証用の TTL は `TEMPORAL_GC_TTL_MS` で設定できる。Temporal が保持するのは履歴であり、Workspace と成果物のファイルは同じホスト側のディスクに保存する。
+
 ### 5.5 完了条件
 
 - [ ] Event History で Replay の挙動を説明できる
@@ -925,6 +929,27 @@ AgentCore は汎用の Docker API そのものではない。Workspace Provider 
 ## 最終デモ
 
 `step-01-harness/` で実行する。
+
+Step 4 の手順で Temporal Server、Worker、API を起動する。下の例は順に意図的な失敗、Worker 停止中に Timer が経過する実行、承認待ちの実行を作成する。
+
+```bash
+curl -sS -X POST http://127.0.0.1:3000/runs -H 'Content-Type: application/json' \
+  -d '{"prompt":"失敗の確認","options":{"faults":["agent_failed"]}}'
+curl -sS -X POST http://127.0.0.1:3000/runs -H 'Content-Type: application/json' \
+  -d '{"prompt":"Timer と再試行の確認","options":{"delayBeforeAgentMs":30000,"faults":["create_after","collect_after","destroy_before"]}}'
+curl -sS -X POST http://127.0.0.1:3000/runs -H 'Content-Type: application/json' \
+  -d '{"prompt":"承認の確認","options":{"approvalRequired":true}}'
+```
+
+Temporal UI で2件目の Timer の開始を確認したら Worker だけを止め、Timer が経過してから再起動する。3件目が `awaiting_approval` に入ったら、Step 5.3 の承認コマンドにその ID を渡す。成果物は `GET /runs/:id/artifacts` の一覧から取得できる。保存した `summary.json` は検証時点の記録で、承認や取消を含む現在の結果は `GET /runs/:id` に表示される。
+
+一連の確認を独立したローカルプロセスで再現するには次を実行する。検証結果に表示される `.local/temporal-smoke-*/` に SQLite DB と成果物が残る。
+
+```bash
+npm ci
+docker build -t background-agent-lab:local -f sandbox/Dockerfile sandbox
+RUN_DURABLE_SMOKE=1 RUN_TEMPORAL_SMOKE=1 RUN_DOCKER_SMOKE=1 RUN_API_SMOKE=1 npm test
+```
 
 - [ ] API に 3 件の修正タスクを投入し、独立した Workspace で処理する。
 - [ ] 1 件は意図的に失敗させ、1 件は Worker 再起動後に継続させる。

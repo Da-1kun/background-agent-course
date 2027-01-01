@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFile, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { stop, until, withTemporalLab } from "./temporal-harness";
 
@@ -39,7 +39,9 @@ test("Temporal preserves a queued run across API, Worker and Server restarts", {
     assert.deepEqual(after.events, before.events);
     assert.equal((await lab.get(id)).status, "completed");
     assert.deepEqual(await readdir(join(lab.root, "workspaces", "temporal")), []);
-    assert.match(await readFile(join(lab.root, "artifacts", id, "patch.diff"), "utf8"), /return a \+ b/);
+    const patch = await fetch(lab.base + `/runs/${id}/artifacts/patch.diff`);
+    assert.equal(patch.status, 200);
+    assert.match(await patch.text(), /return a \+ b/);
     assert.equal((await fetch(lab.uiUrl)).status, 200);
   });
 });
