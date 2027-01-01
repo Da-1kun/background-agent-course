@@ -58,19 +58,17 @@ API は修正依頼を受け付けて runId を返す。Worker はタスク専�
 
 ## 学習の進め方
 
-1つの Git リポジトリ内に、ステップごとの独立したプロジェクトを作る。各ステップの完成時点のコードをディレクトリ単位で保持し、同時に参照・比較・実行できるようにする。
+すべてのステップで `step-01-harness/` の Node.js プロジェクトを使う。ステップが完成するたびにコミットし、次のステップでは同じファイルを拡張する。各ステップの変更は、その前後のコミットを比較して確認できる。
 
-次のステップでは前のステップのコミット済みソースをコピーして拡張する。各ディレクトリに package.json、package-lock.json、tsconfig.json、Fixture とテストを持たせ、独立して npm ci でセットアップできるようにする。学習中は共通パッケージ化を見送り、過去のステップへの影響を避ける。
-
-| Step | ディレクトリ | 実装内容 | 目安 |
-| --- | --- | --- | --- |
-| 1 | `step-01-harness/` | Codex をプログラムから実行 | 1時間 |
-| 2 | `step-02-async-api/` | API、簡易キュー、状態管理 | 1〜2時間 |
-| 3 | `step-03-workspace/` | Docker Workspace、並列実行、成果物 | 2〜3時間 |
-| 4 | `step-04-temporal/` | Workflow、Activity、Worker、Replay | 2〜3時間 |
-| 5 | `step-05-durable-agent/` | 障害注入、冪等性、承認、キャンセル | 2〜3時間 |
-| 6（任意） | `step-06-event-driven/` | Issue / Webhook による自動起動 | 1〜2時間 |
-| 7（任意） | `step-07-managed-sandbox/` | AgentCore 等への抽象化・比較 | 別途検討 |
+| Step | 実装内容 | 目安 |
+| --- | --- | --- |
+| 1 | Codex をプログラムから実行 | 1時間 |
+| 2 | API、簡易キュー、状態管理 | 1〜2時間 |
+| 3 | Docker Workspace、並列実行、成果物 | 2〜3時間 |
+| 4 | Workflow、Activity、Worker、Replay | 2〜3時間 |
+| 5 | 障害注入、冪等性、承認、キャンセル | 2〜3時間 |
+| 6（任意） | Issue / Webhook による自動起動 | 1〜2時間 |
+| 7（任意） | AgentCore 等への抽象化・比較 | 別途検討 |
 
 必須は Step 1〜5（概算 8〜12時間）。すでに使い慣れている部分は完了条件を確認して先に進んでよい。
 
@@ -116,7 +114,7 @@ artifacts/
 dist/
 ```
 
-Step 1 の独立した Node.js プロジェクトを初期化する。
+以降のステップで使う Node.js プロジェクトを初期化する。
 
 ```bash
 mkdir step-01-harness
@@ -136,9 +134,9 @@ TypeScript は Node.js 向けに設定する。package.json の scripts に以�
 }
 ```
 
-Hono は Step 2、Temporal SDK は Step 4 で追加する。依存関係は各ディレクトリの lockfile で固定する。
+Hono は Step 2、Temporal SDK は Step 4 で追加する。依存関係はプロジェクトの lockfile で固定する。
 
-以降のファイルパスやコマンドは、特に記載がなければ現在のステップのディレクトリを基準とする。
+以降のファイルパスやコマンドは、特に記載がなければ `step-01-harness/` を基準とする。
 
 ### 修正対象の小さなアプリ
 
@@ -180,69 +178,43 @@ node --test fixtures/buggy-app/calculate.test.mjs
 background-agent-course/
 ├── README.md
 ├── .gitignore
-├── step-01-harness/
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── tsconfig.json
-│   ├── fixtures/buggy-app/
-│   ├── src/runner/
-│   └── tests/
-├── step-02-async-api/
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── tsconfig.json
-│   ├── fixtures/buggy-app/
-│   └── src/
-│       ├── api.ts
-│       ├── queue.ts
-│       └── runner/
-├── step-03-workspace/
-│   ├── sandbox/Dockerfile
-│   └── src/workspace/
-├── step-04-temporal/
-│   └── src/
-│       ├── workflows.ts
-│       ├── activities.ts
-│       └── worker.ts
-├── step-05-durable-agent/
-│   ├── package.json
-│   ├── package-lock.json
-│   ├── tsconfig.json
-│   ├── fixtures/buggy-app/
-│   ├── sandbox/Dockerfile
-│   ├── src/
-│   │   ├── api.ts
-│   │   ├── domain.ts
-│   │   ├── runner/
-│   │   ├── workspace/
-│   │   ├── workflows.ts
-│   │   ├── activities.ts
-│   │   └── worker.ts
-│   └── tests/
-├── step-06-event-driven/       # 任意
-└── step-07-managed-sandbox/    # 任意
+└── step-01-harness/
+    ├── package.json
+    ├── package-lock.json
+    ├── tsconfig.json
+    ├── fixtures/buggy-app/
+    ├── sandbox/Dockerfile
+    ├── src/
+    │   ├── api.ts
+    │   ├── domain.ts
+    │   ├── queue.ts
+    │   ├── runner/
+    │   ├── workspace/
+    │   ├── workflows.ts
+    │   ├── activities.ts
+    │   └── worker.ts
+    └── tests/
 ```
 
-ツリーは代表的なファイルだけを示している。Step 3 以降も各ステップに独立した package.json、lockfile、Fixture、ソースを含める。作業中に生成する .local/、workspaces/、artifacts/ は各ステップの配下に置く。
+ツリーは後続ステップで追加するファイルも含めた構成例。作業中に生成する `.local/`、`workspaces/`、`artifacts/` はプロジェクトの配下に置く。
 
 ### 次のステップへの進み方
 
-完成したステップをルートでコミットした後、Git の追跡済みファイルだけを次のディレクトリへコピーする。これにより node_modules や実行結果、秘密情報などの未追跡ファイルが混ざるのを防ぐ。秘密情報は Git で追跡しない。
+完成したステップの変更をリポジトリのルートでコミットし、`step-01-harness/` で次のステップを続ける。ソースや Fixture の履歴は各コミットに残る。秘密情報は Git で追跡しない。
 
 以下は Step 1 から Step 2 への移行例。リポジトリ直下で実行する。
 
 ```bash
 git add README.md .gitignore step-01-harness
 git commit -m "Complete step 01: harness"
-mkdir step-02-async-api
-git archive HEAD:step-01-harness | tar -x -C step-02-async-api
-cd step-02-async-api
-npm ci
+git log --oneline -- step-01-harness
+git show HEAD -- step-01-harness
+cd step-01-harness
 ```
 
-Step 2 以降も同様の手順で、直前のステップと新しいディレクトリ名を置き換える。前段の完成コードは変更せず、修正は新しいディレクトリで行う。
+ステップ間の変更をまとめて見る場合は、`git diff <前のステップのコミット> <次のステップのコミット> -- step-01-harness` を実行する。
 
-同時起動する場合は API のポートを分ける。Step 4 以降の Temporal Server を同時に起動する場合もポートと DB ファイルを分けるか、共通の Server に接続して Task Queue 名をステップごとに分ける。
+過去のステップの API を同時に起動する場合はポートを分ける。Step 4 以降の Temporal Server を同時に起動する場合もポートと DB ファイルを分けるか、共通の Server に接続して Task Queue 名をステップごとに分ける。
 
 ---
 
@@ -328,7 +300,7 @@ const child = spawn(
 - [ ] 失敗とタイムアウトが呼び出し元に伝わる
 - [ ] Fixture の原本が変更されていない
 
-リポジトリ直下に戻り、「次のステップへの進み方」の手順でコミットし、step-02-async-api にコピーして次へ進む。
+リポジトリ直下に戻り、「次のステップへの進み方」の手順でコミットして次へ進む。
 
 ---
 
@@ -336,7 +308,7 @@ const child = spawn(
 
 **学ぶこと** — Agent を非同期の API として扱う。
 
-作業ディレクトリは `step-02-async-api/`。Step 1 のコミット済みコードをコピーした後、以下を追加する。
+作業ディレクトリは引き続き `step-01-harness/`。Step 1 をコミットした後、以下を追加する。
 
 ```bash
 npm install hono @hono/node-server
@@ -463,7 +435,7 @@ Step 4 の Temporal 導入後、この最後の振る舞いがどう変わるか
 
 ## Step 3. Workspace と Sandbox
 
-作業ディレクトリは `step-03-workspace/`。Step 2 の完成コードをコピーして拡張する。
+Step 2 をコミットしたら、同じプロジェクトに Workspace と Sandbox を追加する。
 
 **学ぶこと** — タスクごとの作業環境、リソース分離、成果物の回収。
 
@@ -562,7 +534,7 @@ artifacts/<runId>/
 
 ## Step 4. Temporal の導入
 
-作業ディレクトリは `step-04-temporal/`。Step 3 の完成コードをコピーして拡張する。
+Step 3 をコミットしたら、同じプロジェクトに Temporal を追加する。
 
 **学ぶこと** — キューと進捗管理を Durable Execution に移行する。
 
@@ -731,7 +703,7 @@ GET /runs/:id では Workflow Handle の describe() で Temporal の実行状態
 
 ### 4.7 実行確認
 
-ターミナルを分け、それぞれ step-04-temporal/ をカレントディレクトリとして起動する。
+ターミナルを分け、それぞれ `step-01-harness/` をカレントディレクトリとして起動する。
 
 ```bash
 # 1. Temporal Server
@@ -761,7 +733,7 @@ Web UI で Workflow の開始、Activity のスケジュールと完了、実行
 
 ## Step 5. 障害復旧と承認フロー
 
-作業ディレクトリは `step-05-durable-agent/`。Step 4 の完成コードをコピーして拡張する。
+Step 4 をコミットしたら、同じプロジェクトに障害復旧と承認フローを追加する。
 
 **学ぶこと** — Temporal の保証範囲、冪等性、人間との協調。
 
@@ -889,7 +861,7 @@ curl -i -X POST "http://127.0.0.1:3000/runs/${RUN_ID}/approve" \
 
 ## Step 6. イベント駆動の Agent（任意）
 
-作業ディレクトリは `step-06-event-driven/`。Step 5 の完成コードをコピーして拡張する。
+Step 5 をコミットしたら、同じプロジェクトに Webhook を追加する。
 
 GitHub Issue の作成を模した Webhook から Workflow を開始する。
 
@@ -911,7 +883,7 @@ GitHub Issue の作成を模した Webhook から Workflow を開始する。
 
 ## Step 7. マネージド Sandbox への移行検討（任意）
 
-作業ディレクトリは `step-07-managed-sandbox/`。直前の完成コード（Step 6 を省略する場合は Step 5）をコピーして拡張する。
+直前のステップ（Step 6 を省略する場合は Step 5）をコミットしたら、同じプロジェクトで検討を続ける。
 
 Provider を差し替えられる構成にしたうえで、Docker とマネージド実行環境の違いを検討する。
 
@@ -946,7 +918,7 @@ AgentCore は汎用の Docker API そのものではない。Workspace Provider 
 
 ## 最終デモ
 
-step-05-durable-agent/（または発展課題まで実装した最新のステップ）で実行する。
+`step-01-harness/` で実行する。
 
 - [ ] API に 3 件の修正タスクを投入し、独立した Workspace で処理する。
 - [ ] 1 件は意図的に失敗させ、1 件は Worker 再起動後に継続させる。

@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
-    "test": "tsx --test tests/runner.test.ts",
-    "typecheck": "tsc --noEmit"
+    "test": "tsx --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "dev:api": "tsx src/api.ts"
   },
   "keywords": [],
   "type": "commonjs",
@@ -12,5 +13,9 @@
     "@types/node": "^26.6.12",
     "tsx": "^4.23.18",
     "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.8"
   }
 }
