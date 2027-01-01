@@ -4,7 +4,9 @@ import { bodyLimit } from "hono/body-limit";
 import { open } from "node:fs/promises";
 import type { ArtifactName } from "./domain";
 import { RunQueue } from "./queue";
+import { DockerFakeRunner, DockerSandbox } from "./runner/docker";
 import { FakeRunner } from "./runner/fake";
+import { WorkspaceProvider } from "./workspace/provider";
 
 const maxBodyBytes = 16 * 1024;
 const maxPromptBytes = 4 * 1024;
@@ -90,13 +92,21 @@ if (require.main === module) {
   const port = Number(process.env.PORT ?? 3000);
   const delayMs = Number(process.env.FAKE_RUNNER_DELAY_MS ?? 2000);
   const outcome = process.env.FAKE_RUNNER_OUTCOME ?? "success";
+  const mode = process.env.RUNNER_MODE ?? "host";
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid PORT");
   if (!Number.isSafeInteger(delayMs) || delayMs < 0 || delayMs > 2_147_483_647) {
     throw new Error("Invalid FAKE_RUNNER_DELAY_MS");
   }
   if (outcome !== "success" && outcome !== "failure") throw new Error("Invalid FAKE_RUNNER_OUTCOME");
+  if (mode !== "host" && mode !== "docker") throw new Error("Invalid RUNNER_MODE");
 
-  const app = createApp(new RunQueue(new FakeRunner({ delayMs, outcome })));
+  const docker = new DockerSandbox();
+  const queue = mode === "docker"
+    ? new RunQueue(new DockerFakeRunner(docker, { delayMs, outcome }), 30_000, {
+      docker, workspaces: new WorkspaceProvider(),
+    })
+    : new RunQueue(new FakeRunner({ delayMs, outcome }));
+  const app = createApp(queue);
   serve({ fetch: app.fetch, hostname: "127.0.0.1", port }, (address) => {
     console.log(`Listening on http://${address.address}:${address.port}`);
   });

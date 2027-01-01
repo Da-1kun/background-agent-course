@@ -7,18 +7,24 @@ const exec = promisify(execFile);
 const testName = "calculate.test.mjs";
 const originalTest = resolve(__dirname, "../fixtures/buggy-app", testName);
 
-export async function verify(cwd: string, logPath: string, signal: AbortSignal) {
+type TestExecutor = (testName: string) => Promise<{ stdout: string; stderr: string; exitCode: number | null }>;
+
+export async function verify(cwd: string, logPath: string, signal: AbortSignal, execute?: TestExecutor) {
   const [expected, actual] = await Promise.all([
     readFile(originalTest, { signal }),
     readFile(join(cwd, testName), { signal }),
   ]);
-  const verificationPath = join(dirname(logPath), "verification.log");
+  const verificationPath = join(dirname(logPath), execute ? "test.log" : "verification.log");
   let output: string;
   let exitCode: number | null;
 
   if (!expected.equals(actual)) {
     output = "The Workspace test differs from the original Fixture test.\n";
     exitCode = null;
+  } else if (execute) {
+    const result = await execute(testName);
+    output = result.stdout + result.stderr;
+    exitCode = result.exitCode;
   } else {
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT;
@@ -37,6 +43,6 @@ export async function verify(cwd: string, logPath: string, signal: AbortSignal) 
     }
   }
 
-  await writeFile(verificationPath, output, { flag: "wx", mode: 0o600, signal });
+  await writeFile(verificationPath, output, { flag: "wx", mode: 0o600 });
   return { exitCode, verificationPath };
 }

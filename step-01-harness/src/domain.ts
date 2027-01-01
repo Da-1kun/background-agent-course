@@ -1,4 +1,4 @@
-export type RunStatus = "queued" | "running" | "completed" | "failed";
+export type RunStatus = "queued" | "provisioning" | "running" | "verifying" | "completed" | "failed";
 
 export type Run = {
   id: string;
@@ -6,6 +6,8 @@ export type Run = {
   status: RunStatus;
   createdAt: string;
   updatedAt: string;
+  workspaceId?: string;
+  artifactId?: string;
   result?: {
     exitCode: number | null;
     threadId?: string;
@@ -14,4 +16,5 @@ export type Run = {
   error?: { code: string; message: string };
 };
 
-export type ArtifactName = "agent.stdout.jsonl" | "agent.stderr.log" | "verification.log";
+export type ArtifactName = "agent.stdout.jsonl" | "agent.jsonl" | "agent.stderr.log" |
+  "verification.log" | "test.log" | "patch.diff" | "summary.json";

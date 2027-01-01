@@ -493,6 +493,8 @@ docker run --rm --init \
 
 未修正の Fixture では失敗する。FakeRunner としてコンテナ内で `calculate.mjs` を修正する処理も実装し、修正後は同じコマンドで成功させる。コマンド引数は固定のプログラムと引数配列にする。
 
+イメージをビルド後、`RUNNER_MODE=docker npm run dev:api` で起動すると、Step 2 と同じ API から Docker FakeRunner を使える。検証は別のコンテナで行い、Workspace を読み取り専用でマウントする。`RUN_DOCKER_SMOKE=1 npm test` で Docker 統合テストを実行する。
+
 ### 3.3 実モデルと Docker の統合（発展）
 
 Step 1 の CodexRunner をコンテナ内で動作させれば、実モデルを使った完全なリモート実行形態に近づく。Codex CLI をイメージに追加し、対象 OS/CPU で SDK・CLI の Sandbox が動作することを確認する。
@@ -520,6 +522,8 @@ artifacts/<runId>/
 - ログには秘密情報を含めない。サイズ制限を設ける。
 - 成果物を確実に保存した後に Workspace を削除する。
 - 強制終了などで残ったコンテナと Workspace の回収手段を用意する。runId で対象を識別し、実行中のものは削除しない。
+
+Docker モードの成果物は `GET /runs/:id/artifacts` に表示され、一覧の URL から取得できる。API の強制終了で残った Workspace とコンテナは、元の API プロセスの終了を確認してから `npx tsx src/workspace/recover.ts <runId>` で回収する。成果物はディスクに残る。
 
 ### 3.5 完了条件
 
