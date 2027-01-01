@@ -38,6 +38,14 @@ API が `awaiting_approval` を返してから Worker を停止すると、詳�
 
 画像は専用の Orca ブラウザタブで取得した。失敗結果のスタックトレースは閉じ、承認の画像では端末名を含む Timer 行を UI のフィルターで除外した。公開する画像には実演の Workflow ID、時刻、タスクキューと関係する履歴が含まれる。
 
+## GitHub Issue から Draft PR を作成する
+
+2027年1月2日（JST）に、[Issue #1](https://github.com/Da-1kun/background-agent-course/issues/1) を起点に、GitHub 上で Draft PR が作成されるまでを確認した。API の runId は `c229c795-df1a-44cf-a013-ab1c55c6b518`。
+
+`POST /runs` の `options.issueNumber` に `1` を指定した。Worker が Issue を読み取り、`main` から用意した作業領域で実 Codex CLI を実行して、この文書への修正差分を生成した。事前に同じ独立テストを修正前の文書に実行すると、追加する節の検査が失敗した。差分を別のチェックアウトに適用して Docker で検証した結果、節の内容と既存の画像リンク3件の保持を確認し、`verificationExitCode: 0` になった。
+
+Run が `awaiting_approval` の間に、成果物 API から `patch.diff` と `summary.json` を取得し、変更範囲と検証結果を確認した。`POST /runs/:id/approve` に `{"decision":"approved"}` を送信すると、Worker が作業ブランチを GitHub に push して [Draft PR #2](https://github.com/Da-1kun/background-agent-course/pull/2) を作成した。API で `completed` を確認し、GitHub でも Issue #1 から参照されていること、`main` 向けの Draft であること、変更が事前に確認した文書1ファイルの差分と一致することを確認した。
+
 ## 手動で再現する
 
 1. リポジトリの `agent/` で Node.js 24.24.0 を選び、`npm ci` を実行する。[README の Docker イメージの手順](../../README.md#32-docker-で-fakerunner-の実行環境を分離する)で 24.24.0 のイメージを準備する。稼働中の環境が通常タグを使っている場合は、その環境の作業が終わってからタグを更新する。
