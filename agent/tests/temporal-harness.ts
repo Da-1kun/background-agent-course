@@ -63,7 +63,7 @@ export async function withTemporalLab<T>(use: (lab: {
   uiUrl: string;
   startServer(): Promise<Managed>;
   startApi(): Promise<Managed>;
-  startWorker(overrides?: NodeJS.ProcessEnv): Promise<Managed>;
+  startWorker(overrides?: NodeJS.ProcessEnv, script?: string): Promise<Managed>;
   connect(): Promise<Client>;
   reclaim(id: string, ttlMs: number): Promise<unknown>;
   submit(prompt: string, options?: Record<string, unknown>): Promise<string>;
@@ -124,8 +124,8 @@ export async function withTemporalLab<T>(use: (lab: {
       }),
       startApi: async () => ready(launch(process.execPath, ["--import", "tsx", "src/api.ts"]),
         async () => { try { return (await fetch(base, { signal: AbortSignal.timeout(500) })).status === 404; } catch { return false; } }),
-      startWorker: async (overrides) => {
-        const processHandle = launch(process.execPath, ["--import", "tsx", "src/worker.ts"], {
+      startWorker: async (overrides, script = "src/worker.ts") => {
+        const processHandle = launch(process.execPath, ["--import", "tsx", script], {
           FAKE_RUNNER_DELAY_MS: "50", ...overrides,
         });
         return ready(processHandle, async () => /state: 'RUNNING'|state: "RUNNING"/.test(processHandle.output()));

@@ -4,6 +4,7 @@ import {
 } from "@temporalio/workflow";
 import type * as activities from "./activities";
 import type { Run } from "./domain";
+import type { ReviewedIssue } from "./issue/activities";
 import type { CodingInput, Decision, RunOptions } from "./temporal/protocol";
 
 const setup = proxyActivities<typeof activities>({
@@ -35,6 +36,29 @@ const collection = proxyActivities<Pick<typeof activities, "verifyAndCollect">>(
   retry: { maximumAttempts: 3, initialInterval: "1 second" },
 });
 
+const issueSetup = proxyActivities<Pick<typeof activities, "prepareIssue" | "verifyIssue">>({
+  startToCloseTimeout: "1 minute",
+  scheduleToCloseTimeout: "3 minutes",
+  heartbeatTimeout: "6 seconds",
+  cancellationType: ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+  retry: { maximumAttempts: 2 },
+});
+
+const issueAgent = proxyActivities<Pick<typeof activities, "executeIssue">>({
+  startToCloseTimeout: "3 minutes",
+  heartbeatTimeout: "6 seconds",
+  cancellationType: ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+  retry: { maximumAttempts: 1 },
+});
+
+const issuePublish = proxyActivities<Pick<typeof activities, "publishIssue">>({
+  startToCloseTimeout: "2 minutes",
+  scheduleToCloseTimeout: "5 minutes",
+  heartbeatTimeout: "6 seconds",
+  cancellationType: ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+  retry: { maximumAttempts: 2 },
+});
+
 export const statusQuery = defineQuery<Run>("status");
 export const approvalSignal = defineSignal<[Decision]>("approval");
 
@@ -53,6 +77,9 @@ async function durableRun(input: CodingInput, options: RunOptions): Promise<Run>
   };
   let decision: Decision | undefined;
   let primaryError: unknown;
+  const issue = options.issueNumber === undefined ? undefined
+    : { runId: input.runId, number: options.issueNumber, prompt: input.prompt };
+  let reviewed: ReviewedIssue | undefined;
   setHandler(statusQuery, () => run);
   setHandler(approvalSignal, (value) => {
     if (run.status === "awaiting_approval" && decision === undefined && (value === "approved" || value === "rejected")) {
@@ -62,20 +89,37 @@ async function durableRun(input: CodingInput, options: RunOptions): Promise<Run>
 
   try {
     try {
-      await durableSetup.createWorkspace(input.runId, options);
-      run.workspaceId = input.runId;
-      if (options.delayBeforeAgentMs) await sleep(options.delayBeforeAgentMs);
-      update("running");
-      const result = await agent.executeAgent(input);
-      run.result = { exitCode: result.exitCode, threadId: result.threadId };
-      update("verifying");
-      const verified = await collection.verifyAndCollect(input, run, result.status === "succeeded");
-      run.artifactId = verified.artifactId;
-      run.result.verificationExitCode = verified.verificationExitCode;
-      if (result.status !== "succeeded") {
-        throw ApplicationFailure.nonRetryable("Agent execution failed", result.status === "failed" ? "agent_failed" : result.status);
+      if (issue) {
+        const base = await issueSetup.prepareIssue(issue);
+        run.workspaceId = input.runId;
+        update("running");
+        const result = await issueAgent.executeIssue(issue);
+        run.result = { exitCode: result.exitCode };
+        if (result.status !== "succeeded") {
+          throw ApplicationFailure.nonRetryable("Codex execution failed", result.status);
+        }
+        update("verifying");
+        const verified = await issueSetup.verifyIssue(issue, run, base);
+        run.result.verificationExitCode = verified.verificationExitCode;
+        run.artifactId = input.runId;
+        if (!verified.passed) throw ApplicationFailure.nonRetryable("Independent tests failed", "verification_failed");
+        reviewed = { ...base, patchSha256: verified.patchSha256 };
+      } else {
+        await durableSetup.createWorkspace(input.runId, options);
+        run.workspaceId = input.runId;
+        if (options.delayBeforeAgentMs) await sleep(options.delayBeforeAgentMs);
+        update("running");
+        const result = await agent.executeAgent(input);
+        run.result = { exitCode: result.exitCode, threadId: result.threadId };
+        update("verifying");
+        const verified = await collection.verifyAndCollect(input, run, result.status === "succeeded");
+        run.artifactId = verified.artifactId;
+        run.result.verificationExitCode = verified.verificationExitCode;
+        if (result.status !== "succeeded") {
+          throw ApplicationFailure.nonRetryable("Agent execution failed", result.status === "failed" ? "agent_failed" : result.status);
+        }
+        if (!verified.passed) throw ApplicationFailure.nonRetryable("Independent tests failed", "verification_failed");
       }
-      if (!verified.passed) throw ApplicationFailure.nonRetryable("Independent tests failed", "verification_failed");
     } catch (error) {
       primaryError = error;
       if (isCancellation(error)) update("cancelling");
@@ -93,7 +137,7 @@ async function durableRun(input: CodingInput, options: RunOptions): Promise<Run>
 
     const scope = CancellationScope.current();
     if (scope.consideredCancelled) await scope.cancelRequested;
-    if (options.approvalRequired) {
+    if (issue || options.approvalRequired) {
       update("awaiting_approval");
       const received = await condition(() => decision !== undefined, options.approvalTimeoutMs ?? 3_600_000);
       if (!received || decision === "rejected") {
@@ -103,6 +147,11 @@ async function durableRun(input: CodingInput, options: RunOptions): Promise<Run>
         update("rejected");
         return run;
       }
+    }
+    if (issue && reviewed) {
+      if (scope.consideredCancelled) await scope.cancelRequested;
+      update("publishing");
+      run.draftPr = await issuePublish.publishIssue(issue, reviewed);
     }
     update("completed");
     return run;

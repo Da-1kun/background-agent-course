@@ -21,7 +21,8 @@ export class DockerCleanupError extends Error {}
 export class DockerSandbox {
   constructor(private readonly executable = "docker") {}
 
-  async execute(input: RunInput, phase: Phase, command: string[], signal?: AbortSignal): Promise<ProcessResult> {
+  async execute(input: RunInput, phase: Phase, command: string[], signal?: AbortSignal,
+    trustedTest?: string): Promise<ProcessResult> {
     assertRunId(input.runId);
     if (!isAbsolute(input.cwd) || input.cwd.includes(",")) throw new Error("Unsupported Workspace path");
     if (signal?.aborted) return { stdout: "", stderr: "", exitCode: null, status: "aborted" };
@@ -31,6 +32,9 @@ export class DockerSandbox {
     const gid = process.getgid?.();
     if (uid === undefined || gid === undefined) throw new Error("Docker Workspace requires a Unix host");
     const mount = `type=bind,source=${input.cwd},target=/workspace${phase === "verify" ? ",readonly" : ""}`;
+    if (trustedTest && (phase !== "verify" || !isAbsolute(trustedTest) || trustedTest.includes(","))) {
+      throw new Error("Unsupported trusted test path");
+    }
 
     const created = await this.call([
       "create", "--name", name, "--label", `${label}=${input.runId}`, "--pull", "never",
@@ -38,6 +42,8 @@ export class DockerSandbox {
       "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
       "--tmpfs", "/tmp:rw,noexec,nosuid,size=16m", "--user", `${uid}:${gid}`,
       "--env", "HOME=/tmp", "--mount", mount, "--workdir", "/workspace",
+      ...(trustedTest ? ["--log-driver", "none", "--mount",
+        `type=bind,source=${trustedTest},target=/opt/agent/issue.test.mjs,readonly`] : []),
       "background-agent-lab:local", ...command,
     ], 5_000);
     if (created.status !== "succeeded") {

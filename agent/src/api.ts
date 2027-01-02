@@ -33,20 +33,22 @@ export function createApp(queue: RunQueue | TemporalBackend = new RunQueue(new F
       return c.json({ error: "invalid_json" }, 400);
     }
 
-    if (!body || typeof body !== "object" || !("prompt" in body) ||
-        Object.keys(body).some((key) => key !== "prompt" && (key !== "options" || !(queue instanceof TemporalBackend))) ||
-        typeof body.prompt !== "string" || !body.prompt.trim()) {
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).some((key) => key !== "prompt" && (key !== "options" || !(queue instanceof TemporalBackend)))) {
       return c.json({ error: "expected_prompt_only" }, 400);
     }
-    if (Buffer.byteLength(body.prompt) > maxPromptBytes) {
-      return c.json({ error: "prompt_too_large" }, 413);
-    }
-
     const options = "options" in body ? body.options : undefined;
     if (options !== undefined && !isRunOptions(options)) return c.json({ error: "invalid_run_options" }, 400);
+    const prompt = "prompt" in body ? body.prompt : options?.issueNumber ? "" : undefined;
+    if (typeof prompt !== "string" || (!prompt.trim() && !options?.issueNumber)) {
+      return c.json({ error: "expected_prompt_only" }, 400);
+    }
+    if (Buffer.byteLength(prompt) > maxPromptBytes) {
+      return c.json({ error: "prompt_too_large" }, 413);
+    }
     const accepted = queue instanceof TemporalBackend
-      ? await queue.enqueue(body.prompt, options)
-      : await queue.enqueue(body.prompt);
+      ? await queue.enqueue(prompt, options)
+      : await queue.enqueue(prompt);
     return accepted ? c.json(accepted, 202) : c.json({ error: "queue_full" }, 503);
   });
 

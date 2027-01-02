@@ -7,6 +7,7 @@ type CodexRunnerOptions = {
   logDir?: string;
   timeoutMs?: number;
   maxOutputBytes?: number;
+  isolated?: { env: NodeJS.ProcessEnv; args: string[] };
 };
 
 type StopReason = "timed_out" | "aborted" | "output_limit";
@@ -36,12 +37,14 @@ export class CodexRunner implements AgentRunner {
   private readonly logDir: string;
   private readonly timeoutMs: number;
   private readonly maxOutputBytes: number;
+  private readonly isolated;
 
   constructor(options: CodexRunnerOptions = {}) {
     this.executable = options.executable ?? "codex";
     this.logDir = options.logDir ?? defaultLogDir;
     this.timeoutMs = options.timeoutMs ?? 120_000;
     this.maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
+    this.isolated = options.isolated;
 
     if (!Number.isInteger(this.timeoutMs) || this.timeoutMs < 1 || this.timeoutMs > 2_147_483_647) {
       throw new RangeError("timeoutMs must be an integer between 1 and 2147483647");
@@ -71,8 +74,9 @@ export class CodexRunner implements AgentRunner {
     try {
       const child = spawn(
         this.executable,
-        ["exec", "--json", "--sandbox", "workspace-write", "--", input.prompt],
-        { cwd: input.cwd, shell: false, detached: useProcessGroup, stdio: ["ignore", "pipe", "pipe"] },
+        ["exec", "--json", ...(this.isolated?.args ?? ["--sandbox", "workspace-write"]), "--", input.prompt],
+        { cwd: input.cwd, env: this.isolated?.env, shell: false, detached: useProcessGroup,
+          stdio: ["ignore", "pipe", "pipe"] },
       );
 
       processResult = await new Promise((resolve) => {

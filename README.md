@@ -979,6 +979,62 @@ RUN_DURABLE_SMOKE=1 RUN_TEMPORAL_SMOKE=1 RUN_DOCKER_SMOKE=1 RUN_API_SMOKE=1 npm 
 
 実モデルでの修正を少なくとも Step 1 で確認する。Step 3 以降の統合・障害実験は FakeRunner でも十分に検証できる。実モデルと隔離環境の完全な統合は追加演習として扱う。
 
+## GitHub Issue から Draft PR を作成する
+
+Temporal モードの `POST /runs` に `options.issueNumber` を指定すると、Worker に設定したリポジトリから対象 Issue を読み取る。オプションの `prompt` は運用者からの補足に使える。Issue の指定を省いた実行では従来の FakeRunner を使う。
+
+Issue モードは macOS、Codex CLI 0.171.0、Docker、Step 5 と同じ Temporal サーバーと API を用意する。Codex は事前に認証する。コマンドのファイルアクセスは限定した権限プロファイルで制御し、作業用コピーを読み書きできる。シェルのネットワーク、承認昇格とユーザー設定の読み込みを無効にし、GitHub トークンは Worker 側の Git と GitHub API 呼び出しで使う。[Codex の権限設定](https://developers.openai.com/blog/securing-persistent-agents-like-openclaw-at-openai)
+
+Step 4.7 の手順で Temporal Server を起動し、以下を Worker の環境に設定する。
+
+| 変数 | 値 |
+| --- | --- |
+| `ISSUE_REPOSITORY` | 対象リポジトリの `owner/repo` |
+| `ISSUE_BASE_BRANCH` | ベースブランチ名 |
+| `ISSUE_GITHUB_TOKEN` | 対象リポジトリに対して Issues の読み取り、Contents と Pull requests の書き込みを許可したトークン |
+| `ISSUE_CODEX_BIN` | Codex CLI の絶対パス。例として `command -v codex` の出力 |
+| `ISSUE_TEST_FILE` | 運用者が管理する独立した Node.js テスト `.mjs` の絶対パス |
+
+GitHub の権限とリポジトリの Draft PR 対応は、対象環境で確認する。[Issue API](https://docs.github.com/en/rest/issues/issues#get-an-issue) · [Pull request API](https://docs.github.com/en/rest/pulls/pulls#create-a-pull-request)
+
+`agent/` で Worker を `npm run dev:worker`、API を別のターミナルで `RUNNER_MODE=temporal npm run dev:api` として起動する。GitHub トークンは Worker の環境にだけ設定する。
+
+独立テストからは `process.cwd()` で検証対象のルートを参照する。テストを修正差分と別の場所から Docker に読み取り専用でマウントし、ネットワークなしで実行する。検証対象は取得時のベース SHA に成果物のパッチを適用した別チェックアウトで、こちらも読み取り専用でマウントする。追加の依存関係のインストールは行わない。
+
+```bash
+# 対象リポジトリに実在する Issue 番号を指定する。
+curl -fsS http://127.0.0.1:3000/runs \
+  -H 'Content-Type: application/json' \
+  -d '{"options":{"issueNumber":17}}'
+```
+
+独立テストが成功すると成果物が保存され、Run は `awaiting_approval` になる。受付時に返された `runId` を設定し、承認前に差分と検証結果を取得する。
+
+```bash
+RUN_ID='<runId>'
+BASE="http://127.0.0.1:3000/runs/$RUN_ID"
+curl -fsS "$BASE"
+curl -fsS "$BASE/artifacts/patch.diff"
+curl -fsS "$BASE/artifacts/summary.json"
+```
+
+`summary.json` には対象 Issue、取得したベース SHA、パッチの SHA-256、独立テストの終了コードが入る。Issue 本文とモデルやテストのログは成果物に含めない。承認 API は Step 5 と同じローカル利用を前提とし、Worker と API は信頼できる運用者だけが操作できる環境で使う。
+
+```bash
+curl -fsS "$BASE/approve" -H 'Content-Type: application/json' -d '{"decision":"approved"}'
+curl -fsS "$BASE"
+```
+
+承認後、Worker がパッチの SHA-256 とベース SHA を照合して、`agent/issue-<番号>-<runId>` に push し、Draft PR を作成する。ベースの先端が変わった場合は公開アクティビティが失敗する。完了後は `GET /runs/:id` の `draftPr` に URL とブランチ名が入る。独立テストが失敗した場合や承認を却下した場合は、GitHub の書き込み処理に進まない。push と Draft PR 作成は別の操作なので、公開失敗や取り消し時は、GitHub 上に同名ブランチや Draft PR が残っているか確認する。
+
+### ローカルでの再現
+
+Step 5 の準備後、`agent/` で以下を実行する。テストが管理するローカルリポジトリで実 Codex が修正し、テストダブルで Draft PR 作成を記録する。GitHub 資格情報は不要。承認前と却下後に書き込みが発生せず、承認後のブランチが取得時のベース SHA を親とすることを検証する。
+
+```bash
+ISSUE_CODEX_BIN="$(command -v codex)" RUN_ISSUE_SMOKE=1 node --import tsx --test tests/issue.test.ts
+```
+
 ## 次に設計を深めるテーマ
 
 - Harness の統合方式を Codex CLI から SDK / app-server に変更する。

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DockerFakeRunner, DockerSandbox } from "./runner/docker";
 import type { Run } from "./domain";
+import { createIssueActivities } from "./issue/activities";
 import { publishCollection } from "./temporal/artifacts";
 import { artifactsRoot, workspaceRoot } from "./temporal/config";
 import type { CodingInput, Fault, RunOptions } from "./temporal/protocol";
@@ -11,6 +12,7 @@ import { WorkspaceProvider } from "./workspace/provider";
 
 const workspaces = new WorkspaceProvider(workspaceRoot, artifactsRoot, "durable");
 const docker = new DockerSandbox();
+export const { prepareIssue, executeIssue, verifyIssue, publishIssue } = createIssueActivities(workspaces, docker);
 
 const getWorkspace = (runId: string) => workspaces.create(runId, Context.current().cancellationSignal);
 
@@ -83,8 +85,8 @@ export async function verifyAndCollect(input: CodingInput, run: Run, verifyAgent
   });
 }
 
-export async function cleanupResources(runId: string) {
-  await docker.removeAbandoned(runId, async (container) => {
+export async function cleanupResources(runId: string, issueRun = false) {
+  await docker.removeAbandoned(runId, issueRun ? undefined : async (container) => {
     const { status, stdout, stderr } = await docker.logs(container);
     if (status !== "succeeded") return;
     const directory = join(artifactsRoot, runId);
@@ -105,7 +107,7 @@ export async function cleanupResources(runId: string) {
 export async function destroyWorkspace(runId: string, options?: RunOptions) {
   inject(options, "destroy_before");
   try {
-    await cleanupResources(runId);
+    await cleanupResources(runId, options?.issueNumber !== undefined);
   } catch {
     throw ApplicationFailure.retryable("Could not clean up Docker Workspace", "cleanup_failed");
   }

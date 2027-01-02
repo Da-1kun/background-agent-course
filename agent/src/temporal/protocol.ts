@@ -3,6 +3,7 @@ export const faults = [
 ] as const;
 export type Fault = typeof faults[number];
 export type RunOptions = {
+  issueNumber?: number;
   faults?: Fault[];
   delayBeforeAgentMs?: number;
   agentDelayMs?: number;
@@ -14,8 +15,13 @@ export type Decision = "approved" | "rejected";
 
 export function isRunOptions(input: unknown): input is RunOptions {
   if (!input || typeof input !== "object" || Array.isArray(input)) return false;
+  if ("issueNumber" in input && Object.keys(input).some((key) => key !== "issueNumber" && key !== "approvalTimeoutMs")) {
+    return false;
+  }
   return Object.entries(input).every(([key, value]) => {
     switch (key) {
+      case "issueNumber":
+        return Number.isSafeInteger(value) && value > 0;
       case "faults":
         return Array.isArray(value) && value.length <= faults.length &&
           value.every((item) => faults.includes(item));

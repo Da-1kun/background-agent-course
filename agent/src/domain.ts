@@ -1,5 +1,5 @@
 export type RunStatus = "queued" | "provisioning" | "running" | "verifying" |
-  "awaiting_approval" | "completed" | "failed" | "rejected" | "cancelling" | "cancelled";
+  "awaiting_approval" | "publishing" | "completed" | "failed" | "rejected" | "cancelling" | "cancelled";
 
 export type Run = {
   id: string;
@@ -9,6 +9,7 @@ export type Run = {
   updatedAt: string;
   workspaceId?: string;
   artifactId?: string;
+  draftPr?: { number: number; url: string; branch: string };
   stateAvailable?: boolean;
   result?: {
     exitCode: number | null;

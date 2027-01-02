@@ -37,7 +37,7 @@ export class WorkspaceProvider {
     private readonly ownership: "process" | "durable" = "process",
   ) {}
 
-  async create(id: string, signal: AbortSignal): Promise<Workspace> {
+  async create(id: string, signal: AbortSignal, provision?: (path: string) => Promise<void>): Promise<Workspace> {
     assertRunId(id);
     signal.throwIfAborted();
     const destination = join(this.root, id);
@@ -50,11 +50,15 @@ export class WorkspaceProvider {
     try {
       const marker = join(staging, "owner.json");
       await writeFile(marker, JSON.stringify({ pid: process.pid }), { mode: 0o600 });
-      await cp(fixture, path, { recursive: true });
-      await git(path, signal, "init", "--template=");
-      await git(path, signal, "add", "--", ".");
-      await git(path, signal, "-c", "user.name=Lab", "-c", "user.email=lab@example.invalid",
-        "commit", "--no-gpg-sign", "-m", "initial fixture");
+      if (!provision) {
+        await cp(fixture, path, { recursive: true });
+        await git(path, signal, "init", "--template=");
+        await git(path, signal, "add", "--", ".");
+        await git(path, signal, "-c", "user.name=Lab", "-c", "user.email=lab@example.invalid",
+          "commit", "--no-gpg-sign", "-m", "initial fixture");
+      } else {
+        await provision(path);
+      }
       const initialCommit = (await git(path, signal, "rev-parse", "HEAD")).trim();
       await writeFile(marker, JSON.stringify({ pid: process.pid, initialCommit }), { mode: 0o600 });
       signal.throwIfAborted();
@@ -111,6 +115,10 @@ export class WorkspaceProvider {
     await rm(join(this.root, id), { recursive: true, force: true });
   }
 
+  get(id: string) {
+    return this.readReady(id);
+  }
+
   async removeStaging(id: string) {
     assertRunId(id);
     let names: string[];
@@ -128,6 +136,7 @@ export class WorkspaceProvider {
   }
 
   private async readReady(id: string): Promise<Workspace | undefined> {
+    assertRunId(id);
     const directory = join(this.root, id);
     try {
       if (!(await lstat(directory)).isDirectory()) throw new Error("Invalid Workspace directory");
